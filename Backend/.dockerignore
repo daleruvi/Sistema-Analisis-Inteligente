@@ -1,0 +1,11 @@
+.git
+.gitignore
+.venv
+__pycache__
+.pytest_cache
+tests
+*.ipynb
+docker-compose.yml
+README.md
+apikey.json
+pytest-cache-files-*

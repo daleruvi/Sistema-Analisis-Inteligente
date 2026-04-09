@@ -1,0 +1,47 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Common logs and coverage
+*.log
+coverage/
+.coverage
+htmlcov/
+
+# Backend: Python caches, temp and local runtime artifacts
+/Backend/.env
+/Backend/.venv/
+/Backend/__pycache__/
+/Backend/**/*.py[cod]
+/Backend/**/__pycache__/
+/Backend/.pytest_cache/
+/Backend/.tmp_pytest/
+/Backend/pytest_tmp/
+/Backend/test_runtime/
+/Backend/pytest-cache-files-*/
+
+# Backend: local analytical runtime storage
+/Backend/data/*
+/Backend/staging/*
+
+# Backend: legacy RAG/runtime outputs that should not be versioned
+/Backend/docs/*
+/Backend/faiss_index/*
+/Backend/logs/*
+
+# Backend: local secrets
+/Backend/apikey.json
+
+# Frontend: dependencies and build outputs
+/Frontend/node_modules/
+/Frontend/dist/
+/Frontend/.vite/
+/Frontend/.env
+/Frontend/.env.*
+
+# Frontend / JS tooling caches
+/Frontend/.eslintcache
+/Frontend/coverage/
+/Frontend/*.tsbuildinfo

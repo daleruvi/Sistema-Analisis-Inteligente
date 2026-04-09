@@ -1,0 +1,457 @@
+{
+  "dataset": {
+    "dataset_id": "operaciones_rappi__sistema_de_analisis_inteligente_para_operaciones_rappi_dummy_data_2__raw_orders",
+    "dictionary_id": "dict__operaciones_rappi__sistema_de_analisis_inteligente_para_operaciones_rappi_dummy_data_2__raw_orders",
+    "asset_id": "asset__operaciones_rappi__sistema_de_analisis_inteligente_para_operaciones_rappi_dummy_data_2_xlsx",
+    "collection_id": "operaciones_rappi",
+    "file_name": "Sistema de Análisis Inteligente para Operaciones Rappi - Dummy Data (2).xlsx",
+    "sheet_name": "RAW_ORDERS",
+    "file_type": "xlsx",
+    "storage_path": "docs\\operaciones_rappi\\Sistema de Análisis Inteligente para Operaciones Rappi - Dummy Data (2).xlsx",
+    "pandas_key": "operaciones_rappi__sistema_de_analisis_inteligente_para_operaciones_rappi_dummy_data_2__raw_orders",
+    "description": "Dataset tabular derivado de la hoja 'RAW_ORDERS' del archivo Sistema de Análisis Inteligente para Operaciones Rappi - Dummy Data (2).xlsx",
+    "grain": "una fila por registro",
+    "primary_dimensions": [
+      "COUNTRY",
+      "CITY",
+      "ZONE"
+    ]
+  },
+  "dictionary": {
+    "dictionary_id": "dict__operaciones_rappi__sistema_de_analisis_inteligente_para_operaciones_rappi_dummy_data_2__raw_orders",
+    "dataset_id": "operaciones_rappi__sistema_de_analisis_inteligente_para_operaciones_rappi_dummy_data_2__raw_orders",
+    "columns": [
+      {
+        "column_id": "COUNTRY",
+        "data_type": "string",
+        "role": "dimension",
+        "description": "Two-letter country code for the row (e.g., AR, BR, CL, CO, CR, EC, MX, PE, UY).",
+        "aliases": [
+          "COUNTRY"
+        ],
+        "examples": [
+          "UY",
+          "PE",
+          "MX",
+          "BR"
+        ]
+      },
+      {
+        "column_id": "CITY",
+        "data_type": "string",
+        "role": "dimension",
+        "description": "City name.",
+        "aliases": [
+          "CITY"
+        ],
+        "examples": [
+          "Montevideo",
+          "Lima",
+          "Cajamarca",
+          "Arequipa"
+        ]
+      },
+      {
+        "column_id": "ZONE",
+        "data_type": "string",
+        "role": "dimension",
+        "description": "Operational zone or neighborhood within the city.",
+        "aliases": [
+          "ZONE"
+        ],
+        "examples": [
+          "Malvin",
+          "Centro",
+          "Nuevocentro",
+          "Prado"
+        ]
+      },
+      {
+        "column_id": "METRIC",
+        "data_type": "string",
+        "role": "semantic",
+        "description": "Metric being measured on this row (e.g., Perfect Order metrics, cancellations, adoption rates, etc.).",
+        "aliases": [
+          "METRIC"
+        ],
+        "examples": [
+          "Gross Profit UE",
+          "% Order Loss",
+          "Perfect Order - Delay",
+          "Perfect Order - Defect"
+        ]
+      },
+      {
+        "column_id": "L8W",
+        "data_type": "float",
+        "role": "measure",
+        "description": "Metric value of 8 weeks ago",
+        "aliases": [
+          "L8W_VALUE"
+        ],
+        "examples": [
+          "0.614042",
+          "0.343601",
+          "0.220589",
+          "0.679834"
+        ]
+      },
+      {
+        "column_id": "L7W",
+        "data_type": "float",
+        "role": "measure",
+        "description": "Metric value of 7 weeks ago",
+        "aliases": [
+          "L7W_VALUE"
+        ],
+        "examples": [
+          "0.108043",
+          "-0.230287",
+          "-0.109645",
+          "-0.166944"
+        ]
+      },
+      {
+        "column_id": "L6W",
+        "data_type": "float",
+        "role": "measure",
+        "description": "Metric value of 6 weeks ago",
+        "aliases": [
+          "L6W_VALUE"
+        ],
+        "examples": [
+          "-0.0458108",
+          "-0.560455",
+          "-0.396261",
+          "-0.190379"
+        ]
+      },
+      {
+        "column_id": "L5W",
+        "data_type": "float",
+        "role": "measure",
+        "description": "Metric value of 5 weeks ago",
+        "aliases": [
+          "L5W_VALUE"
+        ],
+        "examples": [
+          "-0.355867",
+          "-0.688411",
+          "-0.737739",
+          "-0.402854"
+        ]
+      },
+      {
+        "column_id": "L4W",
+        "data_type": "float",
+        "role": "measure",
+        "description": "Metric value of 4 weeks ago",
+        "aliases": [
+          "L4W_VALUE"
+        ],
+        "examples": [
+          "-0.198199",
+          "-0.705659",
+          "-0.769288",
+          "-0.0868217"
+        ]
+      },
+      {
+        "column_id": "L3W",
+        "data_type": "float",
+        "role": "measure",
+        "description": "Metric value of 3 weeks ago",
+        "aliases": [
+          "L3W_VALUE"
+        ],
+        "examples": [
+          "0.0477875",
+          "-0.727684",
+          "-0.757915",
+          "0.354583"
+        ]
+      },
+      {
+        "column_id": "L2W",
+        "data_type": "float",
+        "role": "measure",
+        "description": "Metric value of 2 weeks ago",
+        "aliases": [
+          "L2W_VALUE"
+        ],
+        "examples": [
+          "0.0175286",
+          "-0.757499",
+          "-0.823253",
+          "0.189775"
+        ]
+      },
+      {
+        "column_id": "L1W",
+        "data_type": "float",
+        "role": "measure",
+        "description": "Metric value of 1 week ago",
+        "aliases": [
+          "L1W_VALUE"
+        ],
+        "examples": [
+          "0.466686",
+          "-0.526226",
+          "-0.626574",
+          "0.468203"
+        ]
+      },
+      {
+        "column_id": "L0W",
+        "data_type": "float",
+        "role": "measure",
+        "description": "Metric value from the most recent week",
+        "aliases": [
+          "L0W_VALUE"
+        ],
+        "examples": [
+          "0.290181",
+          "-0.70515",
+          "-0.845332",
+          "0.373373"
+        ]
+      }
+    ],
+    "metrics": [
+      {
+        "metric_id": "l8w_total",
+        "label": "L8W totales",
+        "description": "Suma de la columna L8W",
+        "aggregation": "sum",
+        "source_column": "L8W",
+        "output_type": "float",
+        "format": "number",
+        "aliases": [
+          "total L8W",
+          "suma de L8W"
+        ]
+      },
+      {
+        "metric_id": "l8w_promedio",
+        "label": "L8W promedio",
+        "description": "Promedio de la columna L8W",
+        "aggregation": "mean",
+        "source_column": "L8W",
+        "output_type": "float",
+        "format": "number",
+        "aliases": [
+          "promedio de L8W",
+          "media de L8W"
+        ]
+      },
+      {
+        "metric_id": "l7w_total",
+        "label": "L7W totales",
+        "description": "Suma de la columna L7W",
+        "aggregation": "sum",
+        "source_column": "L7W",
+        "output_type": "float",
+        "format": "number",
+        "aliases": [
+          "total L7W",
+          "suma de L7W"
+        ]
+      },
+      {
+        "metric_id": "l7w_promedio",
+        "label": "L7W promedio",
+        "description": "Promedio de la columna L7W",
+        "aggregation": "mean",
+        "source_column": "L7W",
+        "output_type": "float",
+        "format": "number",
+        "aliases": [
+          "promedio de L7W",
+          "media de L7W"
+        ]
+      },
+      {
+        "metric_id": "l6w_total",
+        "label": "L6W totales",
+        "description": "Suma de la columna L6W",
+        "aggregation": "sum",
+        "source_column": "L6W",
+        "output_type": "float",
+        "format": "number",
+        "aliases": [
+          "total L6W",
+          "suma de L6W"
+        ]
+      },
+      {
+        "metric_id": "l6w_promedio",
+        "label": "L6W promedio",
+        "description": "Promedio de la columna L6W",
+        "aggregation": "mean",
+        "source_column": "L6W",
+        "output_type": "float",
+        "format": "number",
+        "aliases": [
+          "promedio de L6W",
+          "media de L6W"
+        ]
+      },
+      {
+        "metric_id": "l5w_total",
+        "label": "L5W totales",
+        "description": "Suma de la columna L5W",
+        "aggregation": "sum",
+        "source_column": "L5W",
+        "output_type": "float",
+        "format": "number",
+        "aliases": [
+          "total L5W",
+          "suma de L5W"
+        ]
+      },
+      {
+        "metric_id": "l5w_promedio",
+        "label": "L5W promedio",
+        "description": "Promedio de la columna L5W",
+        "aggregation": "mean",
+        "source_column": "L5W",
+        "output_type": "float",
+        "format": "number",
+        "aliases": [
+          "promedio de L5W",
+          "media de L5W"
+        ]
+      },
+      {
+        "metric_id": "l4w_total",
+        "label": "L4W totales",
+        "description": "Suma de la columna L4W",
+        "aggregation": "sum",
+        "source_column": "L4W",
+        "output_type": "float",
+        "format": "number",
+        "aliases": [
+          "total L4W",
+          "suma de L4W"
+        ]
+      },
+      {
+        "metric_id": "l4w_promedio",
+        "label": "L4W promedio",
+        "description": "Promedio de la columna L4W",
+        "aggregation": "mean",
+        "source_column": "L4W",
+        "output_type": "float",
+        "format": "number",
+        "aliases": [
+          "promedio de L4W",
+          "media de L4W"
+        ]
+      },
+      {
+        "metric_id": "l3w_total",
+        "label": "L3W totales",
+        "description": "Suma de la columna L3W",
+        "aggregation": "sum",
+        "source_column": "L3W",
+        "output_type": "float",
+        "format": "number",
+        "aliases": [
+          "total L3W",
+          "suma de L3W"
+        ]
+      },
+      {
+        "metric_id": "l3w_promedio",
+        "label": "L3W promedio",
+        "description": "Promedio de la columna L3W",
+        "aggregation": "mean",
+        "source_column": "L3W",
+        "output_type": "float",
+        "format": "number",
+        "aliases": [
+          "promedio de L3W",
+          "media de L3W"
+        ]
+      },
+      {
+        "metric_id": "l2w_total",
+        "label": "L2W totales",
+        "description": "Suma de la columna L2W",
+        "aggregation": "sum",
+        "source_column": "L2W",
+        "output_type": "float",
+        "format": "number",
+        "aliases": [
+          "total L2W",
+          "suma de L2W"
+        ]
+      },
+      {
+        "metric_id": "l2w_promedio",
+        "label": "L2W promedio",
+        "description": "Promedio de la columna L2W",
+        "aggregation": "mean",
+        "source_column": "L2W",
+        "output_type": "float",
+        "format": "number",
+        "aliases": [
+          "promedio de L2W",
+          "media de L2W"
+        ]
+      },
+      {
+        "metric_id": "l1w_total",
+        "label": "L1W totales",
+        "description": "Suma de la columna L1W",
+        "aggregation": "sum",
+        "source_column": "L1W",
+        "output_type": "float",
+        "format": "number",
+        "aliases": [
+          "total L1W",
+          "suma de L1W"
+        ]
+      },
+      {
+        "metric_id": "l1w_promedio",
+        "label": "L1W promedio",
+        "description": "Promedio de la columna L1W",
+        "aggregation": "mean",
+        "source_column": "L1W",
+        "output_type": "float",
+        "format": "number",
+        "aliases": [
+          "promedio de L1W",
+          "media de L1W"
+        ]
+      },
+      {
+        "metric_id": "l0w_total",
+        "label": "L0W totales",
+        "description": "Suma de la columna L0W",
+        "aggregation": "sum",
+        "source_column": "L0W",
+        "output_type": "float",
+        "format": "number",
+        "aliases": [
+          "total L0W",
+          "suma de L0W"
+        ]
+      },
+      {
+        "metric_id": "l0w_promedio",
+        "label": "L0W promedio",
+        "description": "Promedio de la columna L0W",
+        "aggregation": "mean",
+        "source_column": "L0W",
+        "output_type": "float",
+        "format": "number",
+        "aliases": [
+          "promedio de L0W",
+          "media de L0W"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <!-- Configuración básica -->
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    
+    <!-- SEO / Branding -->
+    <title>Rappi AI Analytics Assistant</title>
+    <meta name="description" content="Asistente de análisis operativo impulsado por IA" />
+    
+    <!-- Fuentes -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+    
+    <!-- 🎨 COLOR RAPPI -->
+    <meta name="theme-color" content="#FF441F" />
+    <meta name="msapplication-TileColor" content="#FF441F" />
+    
+    <!-- Pantalla de carga -->
+    <style>
+      #loading-screen {
+        position: fixed;
+        inset: 0;
+        background-color: #ffffff;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        z-index: 9999;
+        font-family: 'Inter', sans-serif;
+      }
+      
+      /* Spinner RAPPI */
+      #loading-screen .spinner {
+        width: 42px;
+        height: 42px;
+        border: 3px solid #f1f5f9;
+        border-top: 3px solid #FF441F;
+        border-radius: 50%;
+        animation: spin 0.9s linear infinite;
+      }
+      
+      /* Texto */
+      #loading-screen .loading-text {
+        margin-top: 16px;
+        color: #52525b;
+        font-size: 14px;
+        font-weight: 500;
+      }
+      
+      /* Animación */
+      @keyframes spin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+      }
+      
+      .loaded #loading-screen {
+        display: none;
+      }
+    </style>
+  </head>
+
+  <body>
+    <!-- Loader -->
+    <div id="loading-screen">
+      <div class="spinner"></div>
+      <div class="loading-text">Inicializando análisis...</div>
+    </div>
+
+    <!-- React -->
+    <div id="root"></div>
+    
+    <script type="module" src="/src/main.tsx"></script>
+    
+    <!-- Hide loader -->
+    <script>
+      window.addEventListener('load', () => {
+        requestAnimationFrame(() => {
+          document.body.classList.add('loaded');
+        });
+      });
+    </script>
+  </body>
+</html>

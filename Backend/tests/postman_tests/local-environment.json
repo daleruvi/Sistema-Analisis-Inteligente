@@ -1,0 +1,18 @@
+{
+  "id": "mvp-local-environment",
+  "name": "Backend RAG MVP Local",
+  "values": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8000",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "collection_name",
+      "value": "demo_collection",
+      "type": "default",
+      "enabled": true
+    }
+  ]
+}
