@@ -65,6 +65,6 @@ El backend corre en `http://localhost:8000`
 
 - `Top zonas por Lead Penetration`
 - `Tendencia de Orders en Chapinero`
-- `Compara Perfect Order entre zonas Wealthy y Non Wealthy`
-- `Que zonas tienen alto Lead Penetration pero bajo Perfect Order?`
+- `Compara Perfect Orders entre zonas Wealthy y Non Wealthy`
+- `Que zonas tienen alto Lead Penetration pero bajo Perfect Orders?`
 - `Genera un resumen ejecutivo de la coleccion activa`

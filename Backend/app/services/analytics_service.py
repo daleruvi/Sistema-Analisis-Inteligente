@@ -47,6 +47,15 @@ class AnalyticsService:
                 filters=resolved_query.resolved_filters,
                 weeks=resolved_query.resolved_time_weeks,
             )
+        if operation == "growth_inference":
+            return self.growth_inference(
+                dataframe=dataframe,
+                metric=resolved_query.resolved_metrics[0].resolved_value,
+                filters=resolved_query.resolved_filters,
+                weeks=resolved_query.resolved_time_weeks,
+                zone_column=self._primary_dimension(resolved_query, fallback="ZONE"),
+                limit=resolved_query.resolved_limit or 5,
+            )
         if operation == "anomalies":
             metric = resolved_query.resolved_metrics[0].resolved_value if resolved_query.resolved_metrics else None
             return self.anomalies(
@@ -131,6 +140,81 @@ class AnalyticsService:
         )
         return trend_df.sort_values(by="WEEK_INDEX", ascending=False).reset_index(drop=True)
 
+    def growth_inference(
+        self,
+        dataframe: pd.DataFrame,
+        metric: str,
+        filters: Optional[list[ResolvedFilter]] = None,
+        weeks: Optional[list[str]] = None,
+        zone_column: str = "ZONE",
+        limit: int = 5,
+    ) -> pd.DataFrame:
+        working = self._filter_metric_scope(dataframe, metric=metric, filters=filters, weeks=weeks)
+        if working.empty or zone_column not in working.columns:
+            return pd.DataFrame()
+
+        candidate_weeks = self._resolve_candidate_weeks(working, weeks)
+        if len(candidate_weeks) < 2:
+            return pd.DataFrame()
+
+        start_week = max(candidate_weeks, key=self._week_sort_key)
+        end_week = min(candidate_weeks, key=self._week_sort_key)
+
+        scoped = working[working["WEEK"].astype(str).isin([start_week, end_week])]
+        if scoped.empty:
+            return pd.DataFrame()
+
+        pivot = scoped.pivot_table(
+            index=[zone_column],
+            columns="WEEK",
+            values="VALUE",
+            aggfunc="mean",
+        ).reset_index()
+        if start_week not in pivot.columns or end_week not in pivot.columns:
+            return pd.DataFrame()
+
+        pivot["ORDERS_START"] = pd.to_numeric(pivot[start_week], errors="coerce")
+        pivot["ORDERS_END"] = pd.to_numeric(pivot[end_week], errors="coerce")
+        pivot["ORDERS_GROWTH_PCT"] = (
+            (pivot["ORDERS_END"] - pivot["ORDERS_START"])
+            / pivot["ORDERS_START"].abs().replace(0, pd.NA)
+        ) * 100.0
+        pivot["START_WEEK"] = start_week
+        pivot["END_WEEK"] = end_week
+
+        pivot = pivot.dropna(subset=["ORDERS_START", "ORDERS_END", "ORDERS_GROWTH_PCT"]).reset_index(drop=True)
+        if pivot.empty:
+            return pd.DataFrame()
+
+        growth_by_zone = {
+            str(row[zone_column]): float(row["ORDERS_GROWTH_PCT"])
+            for _, row in pivot.iterrows()
+        }
+        driver_lookup = self._build_growth_drivers(
+            dataframe=dataframe,
+            filters=filters,
+            weeks=[start_week, end_week],
+            zone_column=zone_column,
+            metric=metric,
+            growth_by_zone=growth_by_zone,
+        )
+        pivot["POSSIBLE_DRIVERS"] = pivot[zone_column].map(
+            lambda zone: driver_lookup.get(str(zone), "Sin driver analítico claro con los datos actuales")
+        )
+
+        result = pivot[
+            [
+                zone_column,
+                "START_WEEK",
+                "END_WEEK",
+                "ORDERS_START",
+                "ORDERS_END",
+                "ORDERS_GROWTH_PCT",
+                "POSSIBLE_DRIVERS",
+            ]
+        ]
+        return result.sort_values(by="ORDERS_GROWTH_PCT", ascending=False).head(limit).reset_index(drop=True)
+
     def anomalies(
         self,
         dataframe: pd.DataFrame,
@@ -212,6 +296,67 @@ class AnalyticsService:
         if weeks:
             working = working[working["WEEK"].astype(str).isin(weeks)]
         return working
+
+    def _build_growth_drivers(
+        self,
+        dataframe: pd.DataFrame,
+        filters: Optional[list[ResolvedFilter]],
+        weeks: list[str],
+        zone_column: str,
+        metric: str,
+        growth_by_zone: dict[str, float],
+    ) -> dict[str, str]:
+        fallback = "Sin driver analítico claro con los datos actuales"
+        if zone_column not in dataframe.columns:
+            return {}
+
+        scoped = self._apply_filters(dataframe.copy(), filters or [])
+        scoped = scoped[scoped["WEEK"].astype(str).isin(weeks)]
+        scoped = scoped[scoped["METRIC"] != metric]
+        if scoped.empty:
+            return {}
+
+        start_week = max(weeks, key=self._week_sort_key)
+        end_week = min(weeks, key=self._week_sort_key)
+        drivers_df = scoped.pivot_table(
+            index=[zone_column, "METRIC"],
+            columns="WEEK",
+            values="VALUE",
+            aggfunc="mean",
+        ).reset_index()
+        if start_week not in drivers_df.columns or end_week not in drivers_df.columns:
+            return {}
+
+        driver_lookup: dict[str, str] = {}
+        for zone_value, group in drivers_df.groupby(zone_column, dropna=False, observed=False):
+            zone_key = str(zone_value)
+            order_growth = growth_by_zone.get(zone_key)
+            if order_growth is None or pd.isna(order_growth) or float(order_growth) == 0.0:
+                driver_lookup[zone_key] = fallback
+                continue
+
+            candidates: list[tuple[str, float]] = []
+            for _, row in group.iterrows():
+                start_value = pd.to_numeric(pd.Series([row[start_week]]), errors="coerce").iloc[0]
+                end_value = pd.to_numeric(pd.Series([row[end_week]]), errors="coerce").iloc[0]
+                if pd.isna(start_value) or pd.isna(end_value) or float(start_value) == 0.0:
+                    continue
+
+                growth_pct = float(((end_value - start_value) / abs(start_value)) * 100.0)
+                if growth_pct == 0.0 or growth_pct * float(order_growth) <= 0.0:
+                    continue
+                candidates.append((str(row["METRIC"]), growth_pct))
+
+            if not candidates:
+                driver_lookup[zone_key] = fallback
+                continue
+
+            top_candidates = sorted(candidates, key=lambda item: abs(item[1]), reverse=True)[:2]
+            driver_lookup[zone_key] = ", ".join(
+                f"{metric_name} ({growth_pct:+.1f}%)" for metric_name, growth_pct in top_candidates
+            )
+
+        return driver_lookup
 
     @staticmethod
     def _apply_filters(dataframe: pd.DataFrame, filters: list[ResolvedFilter]) -> pd.DataFrame:

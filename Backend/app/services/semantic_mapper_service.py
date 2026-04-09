@@ -45,6 +45,33 @@ def _normalize_text(value: Any) -> str:
     return re.sub(r"\s+", " ", lowered).strip()
 
 
+def _metric_term_variants(metric_term: str) -> list[str]:
+    normalized = _normalize_text(metric_term)
+    variants = [normalized]
+
+    alias_map = {
+        "order": "orders",
+        "orders": "order",
+        "perfect order": "perfect orders",
+        "perfect orders": "perfect order",
+        "ordenes": "orders",
+    }
+    alias = alias_map.get(normalized)
+    if alias and alias not in variants:
+        variants.append(alias)
+
+    if normalized.endswith(" order"):
+        plural = f"{normalized}s"
+        if plural not in variants:
+            variants.append(plural)
+    if normalized.endswith(" orders"):
+        singular = normalized[:-1]
+        if singular not in variants:
+            variants.append(singular)
+
+    return variants
+
+
 class SemanticMapperService:
     """Map structured query terms to deterministic dataset schema entities."""
 
@@ -214,12 +241,13 @@ class SemanticMapperService:
         candidate_dataset_ids: Optional[list[str]],
     ) -> ResolvedMetric:
         dataset_ids = candidate_dataset_ids or list(dataset_indexes.keys())
-        normalized_term = _normalize_text(metric_term)
+        normalized_terms = _metric_term_variants(metric_term)
         matches: list[str] = []
         for dataset_id in dataset_ids:
             metric_values = dataset_indexes[dataset_id]["metric_values"]
-            if normalized_term in metric_values:
-                matches.append(str(metric_values[normalized_term]))
+            for normalized_term in normalized_terms:
+                if normalized_term in metric_values:
+                    matches.append(str(metric_values[normalized_term]))
 
         unique_matches = sorted(set(matches))
         if len(unique_matches) == 1:

@@ -13,8 +13,122 @@ from app.services.data_loader_service import DataLoaderService
 from app.services.dictionary_mapping_service import DictionaryMappingService
 from app.services.insights_service import InsightsService
 from app.services.pandas_service import PandasService
+from app.services.query_parser_service import QueryParserService
 from app.services.semantic_catalog_service import SemanticCatalogService
 from app.services.vector_store_service import VectorStoreService
+
+
+def _build_runtime_analytics_context() -> dict:
+    dataset_id = "demo__analytics"
+    week_labels = [f"L{index}W" for index in range(8, -1, -1)]
+    zone_meta = {
+        ("CO", "Bogota", "Chapinero"): {
+            "zone_type": "Wealthy",
+            "zone_prioritization": "Prioritized",
+            "metrics": {
+                "Orders": [100, 104, 110, 118, 128, 138, 148, 155, 164],
+                "Lead Penetration": [0.31, 0.32, 0.34, 0.35, 0.37, 0.39, 0.41, 0.43, 0.45],
+                "Perfect Orders": [0.86, 0.87, 0.87, 0.88, 0.88, 0.89, 0.90, 0.90, 0.91],
+                "Gross Profit UE": [0.11, 0.115, 0.12, 0.128, 0.135, 0.145, 0.155, 0.165, 0.18],
+            },
+        },
+        ("CO", "Bogota", "Kennedy"): {
+            "zone_type": "Non Wealthy",
+            "zone_prioritization": "High Priority",
+            "metrics": {
+                "Orders": [95, 97, 101, 106, 112, 117, 120, 123, 126],
+                "Lead Penetration": [0.22, 0.225, 0.23, 0.24, 0.245, 0.25, 0.255, 0.26, 0.265],
+                "Perfect Orders": [0.81, 0.81, 0.82, 0.82, 0.83, 0.83, 0.84, 0.84, 0.845],
+                "Gross Profit UE": [0.08, 0.082, 0.085, 0.087, 0.09, 0.094, 0.097, 0.10, 0.104],
+            },
+        },
+        ("MX", "Mexico City", "Polanco"): {
+            "zone_type": "Wealthy",
+            "zone_prioritization": "Prioritized",
+            "metrics": {
+                "Orders": [150, 158, 165, 176, 190, 205, 218, 224, 231],
+                "Lead Penetration": [0.50, 0.52, 0.54, 0.56, 0.58, 0.60, 0.62, 0.64, 0.66],
+                "Perfect Orders": [0.91, 0.915, 0.918, 0.922, 0.925, 0.928, 0.931, 0.935, 0.94],
+                "Gross Profit UE": [0.21, 0.22, 0.23, 0.245, 0.26, 0.28, 0.295, 0.31, 0.325],
+            },
+        },
+        ("MX", "Guadalajara", "Oblatos"): {
+            "zone_type": "Non Wealthy",
+            "zone_prioritization": "High Priority",
+            "metrics": {
+                "Orders": [88, 90, 94, 96, 100, 104, 108, 110, 112],
+                "Lead Penetration": [0.19, 0.195, 0.20, 0.205, 0.21, 0.215, 0.22, 0.225, 0.23],
+                "Perfect Orders": [0.76, 0.765, 0.77, 0.775, 0.78, 0.785, 0.79, 0.795, 0.80],
+                "Gross Profit UE": [0.07, 0.072, 0.075, 0.078, 0.082, 0.086, 0.09, 0.094, 0.098],
+            },
+        },
+    }
+
+    rows = []
+    for (country, city, zone), zone_payload in zone_meta.items():
+        for metric_name, values in zone_payload["metrics"].items():
+            for week_index, week_label in zip(range(8, -1, -1), week_labels):
+                value = values[8 - week_index]
+                order_value = zone_payload["metrics"]["Orders"][8 - week_index]
+                rows.append(
+                    {
+                        "COUNTRY": country,
+                        "CITY": city,
+                        "ZONE": zone,
+                        "ZONE_TYPE": zone_payload["zone_type"],
+                        "ZONE_PRIORITIZATION": zone_payload["zone_prioritization"],
+                        "METRIC": metric_name,
+                        "WEEK": week_label,
+                        "WEEK_INDEX": week_index,
+                        "VALUE": value,
+                        "ORDER_VALUE": order_value,
+                        "SOURCE_DATASET": "RAW_INPUT_METRICS" if metric_name != "Orders" else "RAW_ORDERS",
+                    }
+                )
+
+    dataframe = pd.DataFrame(rows)
+    dataframe["WEEK"] = pd.Categorical(dataframe["WEEK"], categories=week_labels, ordered=True)
+
+    dictionary = {
+        "dictionary_id": f"dict__{dataset_id}",
+        "dataset_id": dataset_id,
+        "columns": [
+            {"column_id": "COUNTRY", "role": "dimension", "aliases": ["country", "pais"]},
+            {"column_id": "CITY", "role": "dimension", "aliases": ["city", "ciudad"]},
+            {"column_id": "ZONE", "role": "dimension", "aliases": ["zone", "zona", "zonas"]},
+            {"column_id": "ZONE_TYPE", "role": "dimension", "aliases": ["zone type", "tipo de zona", "segmento"]},
+            {"column_id": "ZONE_PRIORITIZATION", "role": "dimension", "aliases": ["prioridad", "zone prioritization"]},
+            {"column_id": "METRIC", "role": "semantic", "aliases": ["metric", "metrica"]},
+            {"column_id": "WEEK", "role": "time", "aliases": ["week", "semana"]},
+            {"column_id": "WEEK_INDEX", "role": "measure", "aliases": ["week index"]},
+            {"column_id": "VALUE", "role": "measure", "aliases": ["value", "valor"]},
+            {"column_id": "ORDER_VALUE", "role": "measure", "aliases": ["orders", "ordenes"]},
+        ],
+        "metrics": [
+            {"metric_id": "orders", "label": "Orders", "aliases": ["Orders", "ordenes"]},
+            {"metric_id": "lead_penetration", "label": "Lead Penetration", "aliases": ["Lead Penetration"]},
+            {"metric_id": "perfect_orders", "label": "Perfect Orders", "aliases": ["Perfect Orders", "Perfect Order"]},
+            {"metric_id": "gross_profit_ue", "label": "Gross Profit UE", "aliases": ["Gross Profit UE"]},
+        ],
+    }
+
+    return {
+        "dataframes": {dataset_id: dataframe},
+        "dictionaries": {dataset_id: dictionary},
+        "datasets": {dataset_id: {"dataset_id": dataset_id, "file_name": "analytics.xlsx"}},
+        "analytics_context": {
+            "dataset_id": dataset_id,
+            "semantic_dataset_ids": [dataset_id],
+            "file_name": "analytics.xlsx",
+            "merged_dataframe": dataframe,
+            "metric_definitions": [
+                {"label": "Orders", "aliases": ["Orders", "ordenes"]},
+                {"label": "Lead Penetration", "aliases": ["Lead Penetration"]},
+                {"label": "Perfect Orders", "aliases": ["Perfect Orders", "Perfect Order"]},
+                {"label": "Gross Profit UE", "aliases": ["Gross Profit UE"]},
+            ],
+        },
+    }
 
 
 def test_chunking_service_splits_large_documents():
@@ -426,7 +540,7 @@ def test_pandas_service_executes_deterministic_business_queries(monkeypatch):
                 "CITY": "Mexico City",
                 "ZONE": "Centro",
                 "ZONE_TYPE": "Wealthy",
-                "METRIC": "Perfect Order",
+                "METRIC": "Perfect Orders",
                 "L8W_VALUE": 0.90,
                 "L7W_VALUE": 0.88,
                 "L6W_VALUE": 0.85,
@@ -442,7 +556,7 @@ def test_pandas_service_executes_deterministic_business_queries(monkeypatch):
                 "CITY": "Guadalajara",
                 "ZONE": "Norte",
                 "ZONE_TYPE": "Non Wealthy",
-                "METRIC": "Perfect Order",
+                "METRIC": "Perfect Orders",
                 "L8W_VALUE": 0.70,
                 "L7W_VALUE": 0.73,
                 "L6W_VALUE": 0.75,
@@ -458,7 +572,7 @@ def test_pandas_service_executes_deterministic_business_queries(monkeypatch):
                 "CITY": "Bogotá",
                 "ZONE": "Chapinero",
                 "ZONE_TYPE": "Wealthy",
-                "METRIC": "Perfect Order",
+                "METRIC": "Perfect Orders",
                 "L8W_VALUE": 0.88,
                 "L7W_VALUE": 0.86,
                 "L6W_VALUE": 0.84,
@@ -474,7 +588,7 @@ def test_pandas_service_executes_deterministic_business_queries(monkeypatch):
                 "CITY": "Bogotá",
                 "ZONE": "Kennedy",
                 "ZONE_TYPE": "Non Wealthy",
-                "METRIC": "Perfect Order",
+                "METRIC": "Perfect Orders",
                 "L8W_VALUE": 0.60,
                 "L7W_VALUE": 0.61,
                 "L6W_VALUE": 0.62,
@@ -559,8 +673,8 @@ def test_pandas_service_executes_deterministic_business_queries(monkeypatch):
     natural_ranking = service.run_query("Cuales son las 5 zonas con mayor % Lead Penetration esta semana?")
     average = service.run_query("Promedio de Lead Penetration por país")
     trend = service.run_query("Tendencia de Orders en Bogotá últimas 8 semanas")
-    multi_metric = service.run_query("Zonas con alto Lead Penetration pero bajo Perfect Order")
-    comparison = service.run_query("Compara Perfect Order entre Wealthy y Non Wealthy en México")
+    multi_metric = service.run_query("Zonas con alto Lead Penetration pero bajo Perfect Orders")
+    comparison = service.run_query("Compara Perfect Orders entre Wealthy y Non Wealthy en México")
 
     shutil.rmtree(root_path, ignore_errors=True)
 
@@ -584,9 +698,9 @@ def test_pandas_service_executes_deterministic_business_queries(monkeypatch):
 
     assert "Centro" in multi_metric["result_preview"]
     assert "Lead Penetration" in multi_metric["answer"]
-    assert "Perfect Order" in multi_metric["answer"]
+    assert "Perfect Orders" in multi_metric["answer"]
 
-    assert comparison["used_metrics"] == ["Perfect Order"]
+    assert comparison["used_metrics"] == ["Perfect Orders"]
     assert "Wealthy" in comparison["result_preview"]
     assert "Non Wealthy" in comparison["result_preview"]
 
@@ -674,7 +788,7 @@ def test_data_loader_service_and_pandas_service_support_rappi_workbook_queries(m
                 "ZONE": "Chapinero",
                 "ZONE_TYPE": "Wealthy",
                 "ZONE_PRIORITIZATION": "Prioritized",
-                "METRIC": "Perfect Order",
+                "METRIC": "Perfect Orders",
                 "L2W_ROLL": 0.88,
                 "L1W_ROLL": 0.84,
                 "L0W_ROLL": 0.79,
@@ -685,7 +799,7 @@ def test_data_loader_service_and_pandas_service_support_rappi_workbook_queries(m
                 "ZONE": "Kennedy",
                 "ZONE_TYPE": "Non Wealthy",
                 "ZONE_PRIORITIZATION": "High Priority",
-                "METRIC": "Perfect Order",
+                "METRIC": "Perfect Orders",
                 "L2W_ROLL": 0.73,
                 "L1W_ROLL": 0.72,
                 "L0W_ROLL": 0.57,
@@ -696,7 +810,7 @@ def test_data_loader_service_and_pandas_service_support_rappi_workbook_queries(m
                 "ZONE": "Polanco",
                 "ZONE_TYPE": "Wealthy",
                 "ZONE_PRIORITIZATION": "Prioritized",
-                "METRIC": "Perfect Order",
+                "METRIC": "Perfect Orders",
                 "L2W_ROLL": 0.91,
                 "L1W_ROLL": 0.87,
                 "L0W_ROLL": 0.83,
@@ -707,7 +821,7 @@ def test_data_loader_service_and_pandas_service_support_rappi_workbook_queries(m
                 "ZONE": "Oblatos",
                 "ZONE_TYPE": "Non Wealthy",
                 "ZONE_PRIORITIZATION": "Not Prioritized",
-                "METRIC": "Perfect Order",
+                "METRIC": "Perfect Orders",
                 "L2W_ROLL": 0.69,
                 "L1W_ROLL": 0.67,
                 "L0W_ROLL": 0.61,
@@ -742,7 +856,7 @@ def test_data_loader_service_and_pandas_service_support_rappi_workbook_queries(m
                 "Chapinero, Polanco",
                 "Wealthy, Non Wealthy",
                 "Prioritized, High Priority",
-                "Lead Penetration, Perfect Order",
+                "Lead Penetration, Perfect Orders",
                 "0.58, 0.28",
                 "0.63, 0.34",
                 "0.71, 0.31",
@@ -805,7 +919,7 @@ def test_data_loader_service_and_pandas_service_support_rappi_workbook_queries(m
     assert "Kennedy" in anomalies["result_preview"]
 
     assert "Lead Penetration" in correlations["result_preview"]
-    assert "Perfect Order" in correlations["result_preview"]
+    assert "Perfect Orders" in correlations["result_preview"]
 
 
 def test_classify_question_distinguishes_semantic_lookup_from_analytics(monkeypatch):
@@ -826,6 +940,145 @@ def test_classify_question_distinguishes_semantic_lookup_from_analytics(monkeypa
     assert service.classify_question("Top 5 zonas por Lead Penetration") == "pandas"
     assert service.classify_question("Cuales son las 5 zonas con mayor Lead Penetration esta semana") == "pandas"
     assert service.classify_question("Qué contiene el archivo") == "rag"
+
+
+def test_query_parser_supports_exact_complex_queries(monkeypatch):
+    """The heuristic parser should recognize the exact target phrasings without the LLM."""
+    monkeypatch.setattr(QueryParserService, "_get_llm", lambda self: None)
+    parser = QueryParserService()
+
+    comparison = parser.parse("Compara el Perfect Order entre zonas Wealthy y Non Wealthy en Mexico")
+    trend = parser.parse("Muestra la evolucion de Gross Profit UE en Chapinero ultimas 8 semanas")
+    multi_metric = parser.parse("Que zonas tienen alto Lead Penetration pero bajo Perfect Order?")
+    inference = parser.parse(
+        "Cuales son las zonas que mas crecen en ordenes en las ultimas 5 semanas y que podria explicar el crecimiento?"
+    )
+
+    assert comparison.intent == "comparison"
+    assert comparison.metrics == ["Perfect Orders"]
+    assert comparison.comparison_values == ["Wealthy", "Non Wealthy"]
+
+    assert trend.intent == "trend"
+    assert trend.metrics == ["Gross Profit UE"]
+    assert trend.time_range.weeks == ["L8W", "L7W", "L6W", "L5W", "L4W", "L3W", "L2W", "L1W", "L0W"]
+
+    assert multi_metric.intent == "multi_metric"
+    assert multi_metric.dimensions == ["zonas"]
+    assert [condition.metric for condition in multi_metric.metric_conditions] == ["Lead Penetration", "Perfect Orders"]
+
+    assert inference.intent == "inference"
+    assert inference.metrics == ["Orders"]
+    assert inference.dimensions == ["zonas"]
+    assert inference.time_range.weeks == ["L5W", "L4W", "L3W", "L2W", "L1W", "L0W"]
+    assert inference.limit == 5
+
+
+def test_pandas_service_supports_exact_complex_queries_and_inference(monkeypatch):
+    """The deterministic analytics engine should answer the exact six target questions."""
+    context = _build_runtime_analytics_context()
+    PandasService._collection_cache["demo"] = context
+
+    try:
+        service = PandasService(collection_name="demo")
+        monkeypatch.setattr(service.query_parser, "_get_llm", lambda: None)
+
+        ranking = service.run_query("¿Cuáles son las 5 zonas con mayor % Lead Penetration esta semana?")
+        comparison = service.run_query("Compara el Perfect Order entre zonas Wealthy y Non Wealthy en México")
+        trend = service.run_query("Muestra la evolución de Gross Profit UE en Chapinero últimas 8 semanas")
+        aggregation = service.run_query("¿Cuál es el promedio de Lead Penetration por país?")
+        multi_metric = service.run_query("¿Qué zonas tienen alto Lead Penetration pero bajo Perfect Order?")
+        inference = service.run_query(
+            "¿Cuáles son las zonas que más crecen en órdenes en las últimas 5 semanas y qué podría explicar el crecimiento?"
+        )
+    finally:
+        PandasService._collection_cache.pop("demo", None)
+
+    assert ranking["used_metrics"] == ["Lead Penetration"]
+    assert "Polanco" in ranking["result_preview"]
+    assert ranking["dataset_ids"] == ["demo__analytics"]
+
+    assert comparison["used_metrics"] == ["Perfect Orders"]
+    assert "Wealthy" in comparison["result_preview"]
+    assert "Non Wealthy" in comparison["result_preview"]
+
+    assert trend["used_metrics"] == ["Gross Profit UE"]
+    assert "L8W" in trend["result_preview"]
+    assert "L0W" in trend["result_preview"]
+
+    assert aggregation["used_metrics"] == ["Lead Penetration"]
+    assert "CO" in aggregation["result_preview"]
+    assert "MX" in aggregation["result_preview"]
+
+    assert multi_metric["used_metrics"] == ["Lead Penetration", "Perfect Orders"]
+    assert "Chapinero" in multi_metric["result_preview"]
+    assert "Perfect Orders" in multi_metric["answer"]
+
+    assert inference["used_metrics"] == ["Orders"]
+    assert "ORDERS_GROWTH_PCT" in inference["result_preview"]
+    assert "POSSIBLE_DRIVERS" in inference["result_preview"]
+    assert "Gross Profit UE" in inference["result_preview"]
+    assert inference["dataset_ids"] == ["demo__analytics"]
+
+
+def test_growth_inference_ranks_zones_limits_drivers_and_uses_fallback():
+    """Growth inference should rank zones, keep at most two drivers, and fall back when no drivers align."""
+    context = _build_runtime_analytics_context()
+    dataframe = context["analytics_context"]["merged_dataframe"]
+    analytics = AnalyticsService()
+
+    ranked = analytics.growth_inference(
+        dataframe=dataframe,
+        metric="Orders",
+        weeks=["L5W", "L4W", "L3W", "L2W", "L1W", "L0W"],
+        limit=5,
+    )
+
+    assert not ranked.empty
+    assert ranked.iloc[0]["ZONE"] == "Chapinero"
+    assert ranked.iloc[0]["ORDERS_GROWTH_PCT"] >= ranked.iloc[1]["ORDERS_GROWTH_PCT"]
+    assert ranked.iloc[0]["POSSIBLE_DRIVERS"].count(",") <= 1
+
+    fallback_df = pd.DataFrame(
+        [
+            {"COUNTRY": "CO", "CITY": "Bogota", "ZONE": "Centro", "METRIC": "Orders", "WEEK": "L5W", "WEEK_INDEX": 5, "VALUE": 100.0},
+            {"COUNTRY": "CO", "CITY": "Bogota", "ZONE": "Centro", "METRIC": "Orders", "WEEK": "L0W", "WEEK_INDEX": 0, "VALUE": 130.0},
+            {"COUNTRY": "CO", "CITY": "Bogota", "ZONE": "Centro", "METRIC": "Lead Penetration", "WEEK": "L5W", "WEEK_INDEX": 5, "VALUE": 0.45},
+            {"COUNTRY": "CO", "CITY": "Bogota", "ZONE": "Centro", "METRIC": "Lead Penetration", "WEEK": "L0W", "WEEK_INDEX": 0, "VALUE": 0.40},
+        ]
+    )
+
+    fallback = analytics.growth_inference(
+        dataframe=fallback_df,
+        metric="Orders",
+        weeks=["L5W", "L0W"],
+        limit=5,
+    )
+
+    assert fallback.iloc[0]["POSSIBLE_DRIVERS"] == "Sin driver analítico claro con los datos actuales"
+
+
+def test_classify_question_supports_exact_complex_queries(monkeypatch):
+    """Exact phrasing from the capability checklist should route through pandas."""
+    monkeypatch.setattr(
+        PandasService,
+        "get_semantic_terms",
+        lambda self, collection_name=None: {
+            "metric_terms": {"perfect orders", "lead penetration", "gross profit ue", "orders"},
+            "column_terms": {"zone", "country", "zone type"},
+        },
+    )
+
+    service = PandasService(collection_name="demo")
+
+    assert service.classify_question("Compara el Perfect Order entre zonas Wealthy y Non Wealthy en Mexico") == "pandas"
+    assert service.classify_question("Muestra la evolucion de Gross Profit UE en Chapinero ultimas 8 semanas") == "pandas"
+    assert service.classify_question("Que zonas tienen alto Lead Penetration pero bajo Perfect Order?") == "pandas"
+    assert (
+        service.classify_question(
+            "Cuales son las zonas que mas crecen en ordenes en las ultimas 5 semanas y que podria explicar el crecimiento?"
+        )
+        == "pandas"
+    )
 
 
 def test_insights_service_generates_anomaly_trend_and_correlation_insights():

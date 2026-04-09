@@ -131,6 +131,36 @@ def _build_conversation_payload(
     }
 
 
+def _build_pandas_error_response(
+    *,
+    question: str,
+    resolved_question: str,
+    collection: str,
+    start_time: float,
+    detail: str,
+) -> dict[str, Any]:
+    message = "No pude interpretar la consulta analítica con suficiente precisión."
+    clean_detail = (detail or "").strip()
+    if clean_detail:
+        message = f"{message} Detalle: {clean_detail}"
+
+    return {
+        "question": question,
+        "final_query": json.dumps({"question": resolved_question}, ensure_ascii=False),
+        "source": "pandas",
+        "answer": message,
+        "collection": collection,
+        "dataset_ids": [],
+        "used_columns": [],
+        "used_metrics": [],
+        "files_consulted": [],
+        "context_docs": [],
+        "insights": [],
+        "data_used": [],
+        "response_time_sec": round(time.time() - start_time, 3),
+    }
+
+
 @router.post("/ask", response_model=AskResponse)
 async def ask(payload: AskRequest) -> dict:
     """Answer either through pandas analytics or the RAG pipeline."""
@@ -178,25 +208,30 @@ async def ask(payload: AskRequest) -> dict:
             pandas_result = pandas_service.run_query(resolved_question)
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
-        except ValueError:
-            rag_response = _run_rag_pipeline(question=resolved_question, collection=collection, start_time=start_time)
-            rag_response["question"] = question
+        except ValueError as exc:
+            pandas_error_response = _build_pandas_error_response(
+                question=question,
+                resolved_question=resolved_question,
+                collection=collection,
+                start_time=start_time,
+                detail=str(exc),
+            )
             conversation_store.save(
                 conversation_id,
                 _build_conversation_payload(
                     original_question=question,
                     resolved_question=resolved_question,
                     collection=collection,
-                    source="rag",
+                    source="pandas",
                     parsed_query=None,
                     result={
-                        "used_metrics": rag_response.get("used_metrics", []),
-                        "dataset_ids": rag_response.get("dataset_ids", []),
+                        "used_metrics": [],
+                        "dataset_ids": [],
                         "result_preview": None,
                     },
                 ),
             )
-            return rag_response
+            return pandas_error_response
         except Exception as exc:
             raise HTTPException(status_code=500, detail=f"No se pudo ejecutar el analisis: {exc}") from exc
 

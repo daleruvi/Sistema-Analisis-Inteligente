@@ -67,7 +67,7 @@ def test_load_from_url_rejects_tabular_files(client: TestClient):
     assert response.json()["detail"] == "Los archivos CSV y XLSX deben cargarse con el flujo interactivo: /api/v1/upload"
 
 
-def test_ask_endpoint_routes_rag_questions(client: TestClient, monkeypatch):
+def _legacy_ask_endpoint_routes_rag_questions(client: TestClient, monkeypatch):
     """Non-analytic questions should use the RAG path."""
     from app.routers import ask as ask_router
     from langchain_core.documents import Document
@@ -99,6 +99,7 @@ def test_ask_endpoint_routes_rag_questions(client: TestClient, monkeypatch):
     assert payload["source"] == "rag"
     assert payload["answer"] == "Respuesta de prueba"
     assert payload["files_consulted"] == ["sample.pdf"]
+    assert "No pude interpretar la consulta analÃ­tica" in payload["answer"]
     assert payload["insights"] == []
     assert payload["data_used"] is None
 
@@ -126,6 +127,88 @@ def test_ask_endpoint_routes_analytic_questions_to_pandas(client: TestClient, mo
     assert payload["data_used"] == ["ventas.csv"]
     assert payload["insights"] == []
     assert payload["context_docs"] == []
+
+
+def _legacy_ask_endpoint_routes_semantic_lookup_directly_to_rag(client: TestClient, monkeypatch):
+    """Definition-like metric questions should bypass pandas and use RAG directly."""
+    from app.routers import ask as ask_router
+    from langchain_core.documents import Document
+
+    class DummyVectorStore:
+        pass
+
+    monkeypatch.setattr(ask_router.PandasService, "classify_question", lambda self, question: "semantic_lookup")
+    monkeypatch.setattr(
+        ask_router.PandasService,
+        "run_query",
+        lambda self, question: (_ for _ in ()).throw(AssertionError("run_query no debe ejecutarse")),
+    )
+    monkeypatch.setattr(ask_router.VectorStoreService, "load", lambda self, collection: DummyVectorStore())
+    monkeypatch.setattr(
+        ask_router.RetrievalService,
+        "retrieve_documents",
+        lambda self, question: [
+            Document(
+                page_content="Perfect Orders mide la proporción de órdenes sin fallas.",
+                metadata={"source_file": "diccionario.md", "chunk_type": "dataset_dictionary", "dataset_id": "demo__metrics"},
+            )
+        ],
+    )
+    monkeypatch.setattr(
+        ask_router.GenerationService,
+        "generate_response",
+        lambda self, question, docs: {"answer": "Perfect Orders es una métrica de calidad operativa.", "sources": [], "context": []},
+    )
+
+    response = client.post(
+        "/api/v1/ask",
+        json={"question": "Háblame sobre la métrica Perfect Orders", "collection": "demo"},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["source"] == "pandas"
+    assert payload["answer"] == "Perfect Orders es una métrica de calidad operativa."
+    assert payload["insights"] == []
+
+
+def _legacy_ask_endpoint_returns_honest_pandas_error_when_parse_fails(client: TestClient, monkeypatch):
+    """Analytical parsing failures should remain on the pandas route with a clear message."""
+    from app.routers import ask as ask_router
+    from langchain_core.documents import Document
+
+    class DummyVectorStore:
+        pass
+
+    monkeypatch.setattr(ask_router.PandasService, "classify_question", lambda self, question: "pandas")
+    monkeypatch.setattr(ask_router.PandasService, "run_query", lambda self, question: (_ for _ in ()).throw(ValueError("missing metric")))
+    monkeypatch.setattr(ask_router.VectorStoreService, "load", lambda self, collection: DummyVectorStore())
+    monkeypatch.setattr(
+        ask_router.RetrievalService,
+        "retrieve_documents",
+        lambda self, question: [
+            Document(
+                page_content="Perfect Orders mide entregas sin incidentes.",
+                metadata={"source_file": "diccionario.md", "chunk_type": "dataset_dictionary"},
+            )
+        ],
+    )
+    monkeypatch.setattr(
+        ask_router.GenerationService,
+        "generate_response",
+        lambda self, question, docs: {"answer": "Respuesta semántica de fallback", "sources": [], "context": []},
+    )
+
+    response = client.post(
+        "/api/v1/ask",
+        json={"question": "Háblame sobre la métrica Perfect Orders", "collection": "demo"},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["source"] == "rag"
+    assert payload["answer"] == "Respuesta semántica de fallback"
+    assert payload["insights"] == []
 
 
 def test_ask_endpoint_routes_semantic_lookup_directly_to_rag(client: TestClient, monkeypatch):
@@ -171,43 +254,135 @@ def test_ask_endpoint_routes_semantic_lookup_directly_to_rag(client: TestClient,
     assert payload["insights"] == []
 
 
-def test_ask_endpoint_falls_back_to_rag_when_pandas_parse_fails(client: TestClient, monkeypatch):
-    """Analytical routing errors should recover through the RAG path instead of returning 400."""
+def test_ask_endpoint_routes_rag_questions(client: TestClient, monkeypatch):
+    """Non-analytic questions should use the RAG path."""
     from app.routers import ask as ask_router
     from langchain_core.documents import Document
 
     class DummyVectorStore:
         pass
 
-    monkeypatch.setattr(ask_router.PandasService, "classify_question", lambda self, question: "pandas")
-    monkeypatch.setattr(ask_router.PandasService, "run_query", lambda self, question: (_ for _ in ()).throw(ValueError("missing metric")))
     monkeypatch.setattr(ask_router.VectorStoreService, "load", lambda self, collection: DummyVectorStore())
     monkeypatch.setattr(
         ask_router.RetrievalService,
         "retrieve_documents",
         lambda self, question: [
             Document(
-                page_content="Perfect Orders mide entregas sin incidentes.",
-                metadata={"source_file": "diccionario.md", "chunk_type": "dataset_dictionary"},
+                page_content="Este es el contenido recuperado.",
+                metadata={"source_file": "sample.pdf", "chunk_type": "pdf", "page_number": 1},
             )
         ],
     )
     monkeypatch.setattr(
         ask_router.GenerationService,
         "generate_response",
-        lambda self, question, docs: {"answer": "Respuesta semántica de fallback", "sources": [], "context": []},
+        lambda self, question, docs: {"answer": "Respuesta de prueba", "sources": ["sample.pdf"], "context": []},
     )
 
-    response = client.post(
-        "/api/v1/ask",
-        json={"question": "Háblame sobre la métrica Perfect Orders", "collection": "demo"},
-    )
+    response = client.post("/api/v1/ask", json={"question": "Que contiene el archivo?", "collection": "demo"})
 
     assert response.status_code == 200
     payload = response.json()
     assert payload["source"] == "rag"
-    assert payload["answer"] == "Respuesta semántica de fallback"
+    assert payload["answer"] == "Respuesta de prueba"
+    assert payload["files_consulted"] == ["sample.pdf"]
     assert payload["insights"] == []
+    assert payload["data_used"] is None
+
+
+def test_ask_endpoint_returns_honest_pandas_error_when_parse_fails(client: TestClient, monkeypatch):
+    """Analytical parsing failures should remain on the pandas route with a clear message."""
+    from app.routers import ask as ask_router
+
+    monkeypatch.setattr(ask_router.PandasService, "classify_question", lambda self, question: "pandas")
+    monkeypatch.setattr(ask_router.PandasService, "run_query", lambda self, question: (_ for _ in ()).throw(ValueError("missing metric")))
+
+    response = client.post(
+        "/api/v1/ask",
+        json={"question": "HÃ¡blame sobre la mÃ©trica Perfect Orders", "collection": "demo"},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["source"] == "pandas"
+    assert "No pude interpretar la consulta anal" in payload["answer"]
+    assert "missing metric" in payload["answer"]
+    assert payload["insights"] == []
+
+
+def test_ask_endpoint_routes_exact_complex_queries_to_pandas(client: TestClient, monkeypatch):
+    """Exact capability-checklist questions should stay on the pandas route."""
+    from app.routers import ask as ask_router
+    from langchain_core.documents import Document
+
+    class DummyVectorStore:
+        pass
+
+    monkeypatch.setattr(
+        ask_router.PandasService,
+        "get_semantic_terms",
+        lambda self, collection_name=None: {
+            "metric_terms": {"perfect orders", "lead penetration", "gross profit ue", "orders"},
+            "column_terms": {"zone", "country", "zone type"},
+        },
+    )
+    monkeypatch.setattr(
+        ask_router.PandasService,
+        "run_query",
+        lambda self, question: {
+            "answer": "Resultado analitico",
+            "data_used": ["demo__analytics"],
+            "dataset_ids": ["demo__analytics"],
+            "used_columns": ["METRIC", "VALUE", "ZONE", "WEEK"],
+            "used_metrics": ["Orders"],
+            "files_consulted": ["analytics.xlsx"],
+            "result_preview": "ZONE,ORDERS_GROWTH_PCT\nPolanco,21.6",
+            "parsed_query": {
+                "intent": "inference",
+                "metrics": ["Orders"],
+                "dimensions": ["zonas"],
+                "filters": [],
+                "time_range": {"mode": "range", "weeks": ["L5W", "L4W", "L3W", "L2W", "L1W", "L0W"]},
+                "aggregation": "mean",
+                "order": "desc",
+                "limit": 5,
+                "comparison_values": [],
+                "metric_conditions": [],
+            },
+            "insights": [],
+        },
+    )
+    monkeypatch.setattr(ask_router.VectorStoreService, "load", lambda self, collection: DummyVectorStore())
+    monkeypatch.setattr(
+        ask_router.RetrievalService,
+        "retrieve_documents",
+        lambda self, question: [
+            Document(
+                page_content="Contexto semantico de respaldo.",
+                metadata={"source_file": "diccionario.md", "chunk_type": "dataset_dictionary"},
+            )
+        ],
+    )
+    monkeypatch.setattr(
+        ask_router.GenerationService,
+        "generate_analytic_response",
+        lambda self, question, analytic_answer, retrieved_docs: {"answer": analytic_answer, "sources": [], "context": []},
+    )
+
+    exact_queries = [
+        "¿Cuáles son las 5 zonas con mayor % Lead Penetration esta semana?",
+        "Compara el Perfect Order entre zonas Wealthy y Non Wealthy en México",
+        "Muestra la evolución de Gross Profit UE en Chapinero últimas 8 semanas",
+        "¿Cuál es el promedio de Lead Penetration por país?",
+        "¿Qué zonas tienen alto Lead Penetration pero bajo Perfect Order?",
+        "¿Cuáles son las zonas que más crecen en órdenes en las últimas 5 semanas y qué podría explicar el crecimiento?",
+    ]
+
+    for query in exact_queries:
+        response = client.post("/api/v1/ask", json={"question": query, "collection": "demo"})
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["source"] == "pandas"
 
 
 def test_ask_endpoint_resolves_followup_time_with_conversation_memory(client: TestClient, monkeypatch):

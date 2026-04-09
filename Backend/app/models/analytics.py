@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field, model_validator
 
 AggregationType = Literal["sum", "mean", "max", "min", "count"]
 SortOrder = Literal["asc", "desc"]
-IntentType = Literal["ranking", "aggregation", "trend", "comparison", "multi_metric", "anomalies", "correlation"]
+IntentType = Literal["ranking", "aggregation", "trend", "comparison", "multi_metric", "anomalies", "correlation", "inference"]
 FilterOperator = Literal["eq", "neq", "gt", "gte", "lt", "lte", "in"]
 ConditionQualifier = Literal["high", "low", "eq", "gt", "gte", "lt", "lte"]
 StepType = Literal["filter", "groupby", "aggregate", "sort", "limit"]
@@ -73,7 +73,7 @@ class StructuredAnalyticQuery(BaseModel):
             str(value).strip() for value in self.comparison_values if str(value).strip()
         ]
 
-        if self.intent in {"ranking", "aggregation", "trend", "comparison"} and not self.metrics:
+        if self.intent in {"ranking", "aggregation", "trend", "comparison", "inference"} and not self.metrics:
             raise ValueError("La consulta estructurada debe incluir al menos una metrica.")
         if self.intent == "multi_metric" and not self.metric_conditions:
             raise ValueError("Las consultas multi_metric requieren metric_conditions.")

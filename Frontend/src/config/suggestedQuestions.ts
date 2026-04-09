@@ -17,7 +17,7 @@ export const SUGGESTED_QUESTIONS: SuggestedQuestion[] = [
   },
   {
     category: "Comparar",
-    question: "Compara el Perfect Order entre zonas Wealthy y Non Wealthy en Mexico",
+    question: "Compara el Perfect Orders entre zonas Wealthy y Non Wealthy en Mexico",
   },
   {
     category: "Ver evolucion",
@@ -29,6 +29,6 @@ export const SUGGESTED_QUESTIONS: SuggestedQuestion[] = [
   },
   {
     category: "Cruzar senales",
-    question: "Que zonas tienen alto Lead Penetration pero bajo Perfect Order?",
+    question: "Que zonas tienen alto Lead Penetration pero bajo Perfect Orders?",
   },
 ];

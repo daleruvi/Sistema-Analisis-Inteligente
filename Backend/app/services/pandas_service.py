@@ -57,7 +57,9 @@ ANALYTIC_INTENT_KEYWORDS = (
     "agrupa",
     "compara",
     "compare",
+    "muestra",
     "tendencia",
+    "evolucion",
     "trend",
     "anomalia",
     "anomal",
@@ -65,6 +67,9 @@ ANALYTIC_INTENT_KEYWORDS = (
     "correlation",
     "alto",
     "bajo",
+    "crecen",
+    "crecimiento",
+    "ultimas",
 )
 WEEK_COLUMN_PATTERN = re.compile(r"^(L\d+W)(?:_[A-Z0-9]+)?$", flags=re.IGNORECASE)
 
@@ -174,11 +179,12 @@ class PandasService:
         except FileNotFoundError:
             terms = {"metric_terms": set(), "column_terms": set()}
 
-        mentions_metric = any(term and term in normalized for term in terms["metric_terms"])
+        mentions_metric = self._matches_metric_term(normalized, terms["metric_terms"])
         mentions_column = any(term and term in normalized for term in terms["column_terms"])
         has_known_semantic_vocab = bool(terms["metric_terms"] or terms["column_terms"])
         has_analytic_intent = any(keyword in normalized for keyword in ANALYTIC_INTENT_KEYWORDS)
         has_explicit_week = bool(re.search(r"\bL\d+W\b", question.upper()))
+        has_time_window = bool(re.search(r"\bultimas?\s+\d+\s+seman", normalized))
         has_quantified_ranking_shape = bool(
             re.search(r"\b(?:cuales|que)\s+son\s+las?\s+\d+\s+\w+", normalized)
         ) or bool(re.search(r"\b\d+\s+\w+\s+con\s+(?:mayor|mayores|menor|menores)\b", normalized))
@@ -193,11 +199,28 @@ class PandasService:
 
         if has_explicit_week:
             return "pandas"
+        if mentions_metric and has_time_window:
+            return "pandas"
         if has_analytic_intent and (
             not has_known_semantic_vocab or mentions_metric or mentions_column or has_quantified_ranking_shape
         ):
             return "pandas"
         return "rag"
+
+    @staticmethod
+    def _matches_metric_term(normalized_question: str, metric_terms: set[str]) -> bool:
+        alias_map = {
+            "orders": {"order", "ordenes"},
+            "perfect orders": {"perfect order"},
+        }
+
+        for term in metric_terms:
+            if term and term in normalized_question:
+                return True
+            for alias in alias_map.get(term, set()):
+                if alias in normalized_question:
+                    return True
+        return False
 
     def _get_collection_context(self, collection_name: Optional[str] = None) -> dict[str, Any]:
         collection = self._resolve_collection(collection_name)
@@ -498,6 +521,8 @@ class PandasService:
         if structured_query.intent == "multi_metric":
             metrics = ", ".join(condition.metric.resolved_value for condition in resolved_query.metric_conditions)
             return f"Analisis multivariable calculado para {metrics}:\n{preview}"
+        if structured_query.intent == "inference":
+            return f"Inferencia guiada de crecimiento para {resolved_query.resolved_metrics[0].resolved_value}:\n{preview}"
         return f"Resultado analitico calculado para {resolved_query.resolved_metrics[0].resolved_value}:\n{preview}"
 
     @traceable(name="run_pandas_query")

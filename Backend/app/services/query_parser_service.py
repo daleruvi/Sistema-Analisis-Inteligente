@@ -16,6 +16,24 @@ def _strip_accents(value: str) -> str:
     return "".join(char for char in normalized if not unicodedata.combining(char))
 
 
+def _normalize_metric_alias(value: str) -> str:
+    cleaned = re.sub(r"\s+", " ", value or "").strip(" ,.?")
+    normalized = _strip_accents(cleaned).lower()
+
+    alias_map = {
+        "order": "Orders",
+        "orders": "Orders",
+        "ordenes": "Orders",
+        "perfect order": "Perfect Orders",
+        "perfect orders": "Perfect Orders",
+    }
+    if normalized in alias_map:
+        return alias_map[normalized]
+    if normalized.endswith(" order"):
+        return f"{cleaned[:-5].strip()} Orders".strip()
+    return cleaned
+
+
 class QueryParserService:
     """Convert NL questions into validated structured JSON."""
 
@@ -60,7 +78,7 @@ class QueryParserService:
 
     def _parse_with_llm(self, question: str, llm) -> StructuredAnalyticQuery:
         schema = {
-            "intent": "ranking|aggregation|trend|comparison|multi_metric|anomalies|correlation",
+            "intent": "ranking|aggregation|trend|comparison|multi_metric|anomalies|correlation|inference",
             "metrics": ["business metric names mentioned by the user"],
             "dimensions": ["business grouping terms exactly as requested by the user"],
             "filters": [{"field": "optional business field term or null", "operator": "eq", "value": "raw filter value"}],
@@ -90,6 +108,8 @@ Reglas:
 - "alto" y "bajo" en una misma pregunta implican intent=multi_metric y metric_conditions.
 - "anomalia", "anomalía" o "outlier" implican intent=anomalies.
 - "correlacion" o "correlación" implican intent=correlation.
+
+- Preguntas sobre zonas que mas crecen en ordenes y que podria explicar el crecimiento implican intent=inference con metrics=["Orders"] y dimensions=["zonas"].
 
 Pregunta:
 {question}
@@ -147,7 +167,17 @@ Pregunta:
             )
 
         if intent == "trend":
-            metric = self._extract_phrase_after_keyword(question, ["tendencia de", "trend of"])
+            metric = self._extract_phrase_after_keyword(
+                question,
+                [
+                    "tendencia de",
+                    "evolucion de",
+                    "evolución de",
+                    "muestra la evolucion de",
+                    "muestra la evolución de",
+                    "trend of",
+                ],
+            )
             filters = self._extract_generic_filters(question, normalized)
             return StructuredAnalyticQuery(
                 intent="trend",
@@ -187,6 +217,20 @@ Pregunta:
                 metric_conditions=metric_conditions,
             )
 
+        if intent == "inference":
+            sanitized_question = self._prepare_inference_question_for_filters(question)
+            sanitized_normalized = _strip_accents(sanitized_question).lower().strip()
+            return StructuredAnalyticQuery(
+                intent="inference",
+                metrics=["Orders"],
+                dimensions=["zonas"],
+                filters=self._extract_generic_filters(sanitized_question, sanitized_normalized),
+                time_range=time_range,
+                aggregation="mean",
+                order="desc",
+                limit=limit or 5,
+            )
+
         metric = self._extract_aggregation_metric(question, normalized)
         dimensions = self._extract_aggregation_dimensions(question)
         return StructuredAnalyticQuery(
@@ -206,9 +250,11 @@ Pregunta:
             return "anomalies"
         if "correlacion" in normalized or "correlaciones" in normalized or "correlation" in normalized:
             return "correlation"
+        if QueryParserService._looks_like_inference_query(normalized):
+            return "inference"
         if QueryParserService._looks_like_ranking_query(normalized):
             return "ranking"
-        if "tendencia" in normalized or "trend" in normalized:
+        if "tendencia" in normalized or "trend" in normalized or "evolucion" in normalized:
             return "trend"
         if "compara" in normalized or "compare" in normalized or " versus " in normalized or " vs " in normalized:
             return "comparison"
@@ -291,7 +337,7 @@ Pregunta:
         for pattern in patterns:
             match = re.search(pattern, question, flags=re.IGNORECASE)
             if match:
-                return self._clean_phrase(match.group(1))
+                return _normalize_metric_alias(self._clean_phrase(match.group(1)))
         return None
 
     def _extract_ranking_dimension(self, question: str) -> Optional[str]:
@@ -317,6 +363,17 @@ Pregunta:
             re.search(r"\b\d+\s+\w+\s+con\s+(?:mayor|mayores|menor|menores)\b", normalized)
         )
 
+    @staticmethod
+    def _looks_like_inference_query(normalized: str) -> bool:
+        padded = f" {normalized} "
+        mentions_growth = any(token in padded for token in (" crecen ", " crecimiento ", " mas crecen "))
+        mentions_explanation = any(
+            token in padded
+            for token in (" podria explicar ", " podria explicar el crecimiento ", " que podria explicar ")
+        )
+        mentions_orders = any(token in padded for token in (" ordenes ", " orders ", " order "))
+        return mentions_growth and mentions_explanation and mentions_orders
+
     def _extract_aggregation_metric(self, question: str, normalized: str) -> Optional[str]:
         patterns = [
             r"(?:promedio|average|mean)\s+de\s+(.+?)(?:\s+por\s+|\s+en\s+|\?|$)",
@@ -327,11 +384,11 @@ Pregunta:
         for pattern in patterns:
             match = re.search(pattern, question, flags=re.IGNORECASE)
             if match:
-                return self._clean_phrase(match.group(1))
+                return _normalize_metric_alias(self._clean_phrase(match.group(1)))
 
         if normalized.startswith("cual es ") or normalized.startswith("que es "):
             trailing = re.sub(r"^(cual es|que es)\s+", "", question, flags=re.IGNORECASE)
-            return self._clean_phrase(trailing)
+            return _normalize_metric_alias(self._clean_phrase(trailing))
         return None
 
     def _extract_aggregation_dimensions(self, question: str) -> list[str]:
@@ -346,7 +403,7 @@ Pregunta:
             pattern = rf"{keyword}\s+(.+?)(?:\s+entre\s+|\s+en\s+|\s+ultimas?\s+\d+\s+semanas?|\?|$)"
             match = re.search(pattern, question, flags=re.IGNORECASE)
             if match:
-                return self._clean_phrase(match.group(1))
+                return _normalize_metric_alias(self._clean_phrase(match.group(1)))
         return None
 
     def _extract_metric_after_connector(self, question: str, keywords: list[str]) -> Optional[str]:
@@ -354,14 +411,14 @@ Pregunta:
             pattern = rf"{keyword}\s+(.+?)(?:\s+en\s+|\s+ultimas?\s+\d+\s+semanas?|\?|$)"
             match = re.search(pattern, question, flags=re.IGNORECASE)
             if match:
-                return self._clean_phrase(match.group(1))
+                return _normalize_metric_alias(self._clean_phrase(match.group(1)))
         return None
 
     def _extract_comparison_values(self, question: str) -> list[str]:
         match = re.search(r"\sentre\s+(.+?)\s+y\s+(.+?)(?:\s+en\s+|\?|$)", question, flags=re.IGNORECASE)
         if not match:
             return []
-        return [self._clean_phrase(match.group(1)), self._clean_phrase(match.group(2))]
+        return [self._clean_comparison_value(match.group(1)), self._clean_comparison_value(match.group(2))]
 
     def _extract_metrics_from_correlation(self, question: str) -> list[str]:
         match = re.search(r"\sentre\s+(.+?)(?:\s+y\s+(.+?))?(?:\s+en\s+|\?|$)", question, flags=re.IGNORECASE)
@@ -375,6 +432,9 @@ Pregunta:
         return cleaned_metrics
 
     def _extract_multi_metric_dimension(self, question: str) -> Optional[str]:
+        normalized_question = re.sub(r"^[^a-z0-9]+", "", _strip_accents(question).lower())
+        if re.search(r"^(?:que|cuales)\s+zonas\s+tienen\s+", normalized_question, flags=re.IGNORECASE):
+            return "zonas"
         match = re.search(r"^(.+?)\s+con\s+", question, flags=re.IGNORECASE)
         if match:
             return self._clean_phrase(match.group(1))
@@ -390,7 +450,7 @@ Pregunta:
             normalized_qualifier = _strip_accents(qualifier).lower()
             mapped_qualifier = "high" if normalized_qualifier in {"alto", "alta", "high"} else "low"
             conditions.append(
-                MetricCondition(metric=self._clean_phrase(metric_text), qualifier=mapped_qualifier)
+                MetricCondition(metric=_normalize_metric_alias(self._clean_phrase(metric_text)), qualifier=mapped_qualifier)
             )
         return conditions
 
@@ -410,10 +470,27 @@ Pregunta:
         ):
             raw_value = self._clean_phrase(match.group(1))
             normalized_value = _strip_accents(raw_value).lower()
-            if not raw_value or normalized_value in drop_values or re.fullmatch(r"L\d+W", raw_value.upper()):
+            if (
+                not raw_value
+                or normalized_value in drop_values
+                or normalized_value in {"la", "las", "el", "los"}
+                or re.fullmatch(r"L\d+W", raw_value.upper())
+            ):
                 continue
             filters.append(QueryFilter(field=None, operator="eq", value=raw_value))
 
         if "en bogota" in normalized and not any(_strip_accents(str(item.value)).lower() == "bogota" for item in filters):
             filters.append(QueryFilter(field=None, operator="eq", value="Bogotá"))
         return filters
+
+    @staticmethod
+    def _clean_comparison_value(value: str) -> str:
+        cleaned = QueryParserService._clean_phrase(value)
+        cleaned = re.sub(r"^(?:tipo\s+de\s+zona|tipos\s+de\s+zona|zona|zonas)\s+", "", cleaned, flags=re.IGNORECASE)
+        return cleaned.strip()
+
+    @staticmethod
+    def _prepare_inference_question_for_filters(question: str) -> str:
+        sanitized = re.sub(r"\bcrecen\s+en\s+(?:ordenes|órdenes|orders?)\b", "crecen", question, flags=re.IGNORECASE)
+        sanitized = re.sub(r"\bcrecimiento\s+en\s+(?:ordenes|órdenes|orders?)\b", "crecimiento", sanitized, flags=re.IGNORECASE)
+        return sanitized

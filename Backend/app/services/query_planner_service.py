@@ -50,6 +50,13 @@ class QueryPlannerService:
                 operation="trend",
             )
 
+        if intent == "inference":
+            return QueryPlan(
+                intent="inference",
+                dataset_ids=resolved_query.dataset_ids,
+                operation="growth_inference",
+            )
+
         if intent == "anomalies":
             return QueryPlan(
                 intent="anomalies",
