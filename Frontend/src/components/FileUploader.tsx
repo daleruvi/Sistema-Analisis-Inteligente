@@ -88,6 +88,23 @@ function getErrorMessage(rawMessage: string): string {
 }
 
 async function parseJsonResponse<T>(response: Response): Promise<T> {
+  const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+
+  if (!contentType.includes("application/json")) {
+    const body = (await response.text()).trim();
+    if (response.status === 413) {
+      throw new Error(
+        "El archivo es demasiado grande para el servidor del frontend. Sube un archivo mas pequeno o aumenta el limite de carga del proxy.",
+      );
+    }
+    if (body.startsWith("<")) {
+      throw new Error(
+        "La aplicacion recibio una pagina HTML en vez de una respuesta de la API. Revisa que el backend este corriendo y que la ruta /api apunte al backend.",
+      );
+    }
+    throw new Error(body || "La solicitud no devolvio un JSON valido.");
+  }
+
   const payload = (await response.json()) as T & { detail?: string };
   if (!response.ok || ("detail" in payload && payload.detail)) {
     throw new Error(("detail" in payload && payload.detail) || "La solicitud no pudo completarse.");

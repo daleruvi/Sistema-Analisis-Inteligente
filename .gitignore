@@ -25,6 +25,7 @@ htmlcov/
 # Backend: local analytical runtime storage
 /Backend/data/*
 /Backend/staging/*
+/Backend/metadata/*
 
 # Backend: legacy RAG/runtime outputs that should not be versioned
 /Backend/docs/*
@@ -45,3 +46,5 @@ htmlcov/
 /Frontend/.eslintcache
 /Frontend/coverage/
 /Frontend/*.tsbuildinfo
+
+.env
